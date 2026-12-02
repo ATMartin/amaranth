@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import Domain
+import Presentation
 import ProcessingCore
 import Storage
 
@@ -50,6 +51,18 @@ final class ProcessingModel {
 
     var memoryPressure: Bool { flags.memoryPressure }
 
+    /// T133: observable copy of the memory flag and the meetings held by it, for the low-memory banner. Refreshed when
+    /// the monitor fires and after job changes (the scheduler suspends waiting jobs right after the flag goes up).
+    private(set) var lowMemory = false
+    private(set) var meetingsWaitingForMemory = 0
+
+    func refreshMemoryHold() {
+        let low = flags.memoryPressure
+        let waiting = low ? MemoryHoldPresentation.waitingMeetings((try? store?.jobs()) ?? []) : 0
+        if lowMemory != low { lowMemory = low }
+        if meetingsWaitingForMemory != waiting { meetingsWaitingForMemory = waiting }
+    }
+
     /// Transcript work (any stage but notes) is queued or running: the notes model must not load now (T54 answers wait,
     /// as notes do).
     var transcriptWorkActive: Bool { (try? store?.jobs().contains(where: JobScheduler.blocksNotes)) == true }
@@ -73,9 +86,10 @@ final class ProcessingModel {
         scheduler = s
         // Memory pressure suspends heavy work until it clears (re-checked by the scheduler loop).
         // The callback runs on a background queue; it must stay @Sendable (nonisolated), never main-actor (T118).
-        let monitor = MemoryPressureMonitor { underPressure in
+        let monitor = MemoryPressureMonitor { [weak self] underPressure in
             flags.memoryPressure = underPressure
             s.poke()
+            Task { @MainActor in self?.refreshMemoryHold() }
         }
         monitor.start()
         memoryMonitor = monitor
@@ -147,6 +161,7 @@ final class ProcessingModel {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(300))
             refreshPending = false
+            refreshMemoryHold()
             onChange?()
         }
     }

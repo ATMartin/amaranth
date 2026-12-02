@@ -394,7 +394,8 @@ struct SourceHealthGlyph: View {
     }
 }
 
-/// Recorder messages at the top of the detail pane: errors in red, everything else secondary; each can be dismissed.
+/// Recorder messages at the top of the detail pane: errors in red, everything else secondary; each can be dismissed
+/// except the low-memory notice (T133), which clears on its own.
 struct RecorderBanner: View {
     @Bindable var model: RecorderModel
 
@@ -421,8 +422,10 @@ struct RecorderBannerContent: View {
                                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy")!)
                             }
                         }
-                        Button { dismiss(item.kind) } label: { Image(systemName: "xmark") }
-                            .buttonStyle(.borderless).help("Dismiss").accessibilityLabel("Dismiss")
+                        if item.dismissable {
+                            Button { dismiss(item.kind) } label: { Image(systemName: "xmark") }
+                                .buttonStyle(.borderless).help("Dismiss").accessibilityLabel("Dismiss")
+                        }
                     }
                     .font(.callout)
                 }

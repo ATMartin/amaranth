@@ -429,6 +429,11 @@ enum UIRenderSelfTest {
             .init(kind: .recovery, text: "Recovered 1 interrupted recording(s): 3 audio segment(s) restored."),
             .init(kind: .result, text: "Saved 12 segments (62 s) to /Users/example/Library/Application Support/Amaranth/meetings/m1"),
         ], dismiss: { _ in }), "recorder-banner", size: CGSize(width: 900, height: 200))
+        // T133: the low-memory notice (no dismiss button), not recording with three meetings waiting, and recording.
+        for (name, recording, waiting) in [("recorder-banner-memory", false, 3), ("recorder-banner-memory-recording", true, 1)] {
+            guard let text = MemoryHoldPresentation.banner(lowMemory: true, recording: recording, waitingMeetings: waiting) else { ok = false; continue }
+            _ = await host(RecorderBannerContent(items: [.init(kind: .memory, text: text)], dismiss: { _ in }), name, size: CGSize(width: 900, height: 120))
+        }
         // Settings → Recording defaults (T30).
         _ = await host(RecordingSettings(recorder: recorder), "settings-recording", size: CGSize(width: 560, height: 560))
         // T117: the whole tab, down to Storage (stored audio from the test library) and Privacy.

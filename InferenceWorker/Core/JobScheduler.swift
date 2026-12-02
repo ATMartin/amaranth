@@ -264,7 +264,7 @@ public final class JobScheduler: @unchecked Sendable {
         for var j in all.filter({ $0.state == .queued || $0.state == .suspended }).sorted(by: { $0.createdAt < $1.createdAt }) {
             if busy[j.id] != nil { continue }
             if let m = try store.meeting(j.key.meetingID), m.deletedAt != nil {
-                try j.transition(to: .cancelled, at: Date()); try store.upsertJob(j); continue
+                try j.transition(to: .cancelled, at: Date()); try store.upsertJob(j); onChange?(j); continue
             }
             if let nb = j.notBefore, nb > Date() { continue }
             if j.key.stage.isHeavy, let reason = suspension(p, j.key.stage) {

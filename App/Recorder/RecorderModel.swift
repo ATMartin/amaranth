@@ -122,12 +122,14 @@ final class RecorderModel {
     /// A recording session is open: recording, paused, starting, saving, or interrupted by sleep and waiting to resume.
     var inSession: Bool { session != nil || state.isActive }
 
-    enum Message: Hashable { case error, permission, notice, recovery, result, info }
+    enum Message: Hashable { case error, permission, notice, recovery, result, info, memory }
 
     struct BannerItem {
         let kind: Message
         let text: String
         var isError: Bool { kind == .error || kind == .permission }
+        /// The low-memory notice (T133) stays until memory frees up or nothing waits.
+        var dismissable: Bool { kind != .memory }
         var symbol: String {
             switch kind {
             case .error, .permission: "exclamationmark.triangle"
@@ -135,6 +137,7 @@ final class RecorderModel {
             case .recovery: "arrow.uturn.backward.circle"
             case .result: "checkmark.circle"
             case .info: "bell"
+            case .memory: "memorychip"
             }
         }
     }
@@ -150,6 +153,10 @@ final class RecorderModel {
         if let recoveryMessage { items.append(.init(kind: .recovery, text: recoveryMessage)) }
         if let lastResult { items.append(.init(kind: .result, text: lastResult)) }
         if let info { items.append(.init(kind: .info, text: info)) }
+        if let processing, let text = MemoryHoldPresentation.banner(lowMemory: processing.lowMemory, recording: inSession,
+                                                                     waitingMeetings: processing.meetingsWaitingForMemory) {
+            items.append(.init(kind: .memory, text: text))
+        }
         return items
     }
 
@@ -161,6 +168,7 @@ final class RecorderModel {
         case .recovery: recoveryMessage = nil
         case .result: lastResult = nil
         case .info: info = nil
+        case .memory: break
         }
     }
 
