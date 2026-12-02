@@ -369,7 +369,7 @@ struct LocalModelFooter: View {
 }
 
 /// Meeting row: the title, and "9:30 AM · 24 min" beneath (the day is the section heading). A glyph only while the
-/// meeting is processing or when processing failed (T80); the header has the full status. Selected:
+/// meeting is processing, paused (T132: hourglass) or failed (T80); the header has the full status. Selected:
 /// the Selection colour with an accent edge, metadata in Selected Metadata (secondary text is under 4.5:1 there).
 /// Unselected: no backing; the Lower Garden shows behind the text (user choice 2026-10-28: the handoff's 92% Canvas
 /// backing drew obtrusive card shapes over the garden, worst at narrow widths).

@@ -199,6 +199,7 @@ enum UIRenderSelfTest {
                 library.focusRowID = nil
             }
         }
+        ok = await renderPausedCards(host: { v, n, s in await host(v, n, size: s) }) && ok
         // Header chips in a narrow window (T50): the compact variant, nothing truncated.
         if library.items.contains(where: { $0.id == MeetingID("ui-long") }) {
             library.selection = MeetingID("ui-long")
@@ -763,6 +764,47 @@ enum UIRenderSelfTest {
                       "regenerateAsks": "\(NotesEditing.regenerateNeedsConfirmation(edited)) / \(NotesEditing.regenerateNeedsConfirmation(generated))",
                       "ok": "true"])
         return NotesEditing.regenerateNeedsConfirmation(edited) && !NotesEditing.regenerateNeedsConfirmation(generated)
+    }
+
+    /// Sidebar cards (T132), statuses derived from real jobs: paused for low memory and for heat show the hourglass,
+    /// running and plainly queued show the spinner (`sidebar-cards-paused.png`). Rendered on their own, not as library
+    /// meetings, so the per-meeting renders above don't grow.
+    @MainActor static func renderPausedCards(host: @MainActor (AnyView, String, CGSize) async -> Double) async -> Bool {
+        let now = Date()
+        let root = FileManager.default.temporaryDirectory.appending(path: "amaranth-ui-cards-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let specs: [(String, ProcessingState, SuspensionReason?, Double, String)] = [
+            ("Paused for low memory", .suspended, .memoryPressure, 0.3, "hourglass"),
+            ("Paused while hot", .suspended, .thermalPressure, 0, "hourglass"),
+            ("Transcribing now", .running, nil, 0.4, "spinner"),
+            ("Queued", .queued, nil, 0, "spinner"),
+        ]
+        let items: [MeetingListItem]
+        do {
+            let store = try MeetingStore(root: root)
+            for (n, s) in specs.enumerated() {
+                let m = Meeting(id: MeetingID("ui-card-\(n)"), title: s.0, createdAt: now.addingTimeInterval(Double(-n) * 3600),
+                                captureState: .captured, duration: .seconds(1800))
+                try store.upsertMeeting(m)
+                try store.upsertJob(ProcessingJob(key: JobKey(meetingID: m.id, stage: .transcribe, inputHash: "in", configHash: "cfg"), state: s.1,
+                                                  suspension: s.2, attempt: 1, progress: s.3, createdAt: now, updatedAt: now))
+            }
+            items = try MeetingListItem.load(store).sorted { $0.createdAt > $1.createdAt }
+        } catch { SelfTest.log(["step": "sidebar-card", "error": "\(error)", "ok": "false"]); return false }
+        guard items.count == specs.count else { SelfTest.log(["step": "sidebar-card", "items": "\(items.count)", "ok": "false"]); return false }
+        let cases = zip(items, specs.map(\.4)).map { ($0, $1) }
+        var ok = true
+        for (it, expected) in cases {
+            let g = MeetingStatusPresentation.cardGlyph(it.status)
+            let got = g == nil ? "none" : g!.spinner ? "spinner" : g!.symbol ?? "?"
+            SelfTest.log(["step": "sidebar-card", "card": it.title, "glyph": got, "tooltip": g?.tooltip ?? "", "ok": "\(got == expected)"])
+            if got != expected { ok = false }
+        }
+        _ = await host(AnyView(VStack(alignment: .leading, spacing: 2) {
+            ForEach(items) { MeetingRow(item: $0, selected: $0.title == "Transcribing now") }
+            Spacer(minLength: 0)
+        }.padding(8)), "sidebar-cards-paused", CGSize(width: 240, height: 200))
+        return ok
     }
 
     static func persistFixture(_ f: FixtureMeeting, _ store: MeetingStore) throws {

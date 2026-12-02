@@ -56,6 +56,7 @@ struct MeetingStatusGlyphTests {
     }
 
     /// T80: cards show a spinner while saving or processing and a mark when processing failed; nothing otherwise.
+    /// T132: work held back for a reason shows the hourglass instead of the spinner.
     @Test func cardsShowOnlyProgressAndFailure() {
         for a in Self.audio {
             for p in Self.processing {
@@ -63,11 +64,13 @@ struct MeetingStatusGlyphTests {
                 let expected: String
                 switch (a, p) {
                 case (.recording, _), (.paused, _): expected = "none"
-                case (.saving, _), (_, .running), (_, .waiting): expected = "spinner"
+                case (.saving, _), (_, .running), (_, .waiting(nil)): expected = "spinner"
+                case (_, .waiting): expected = "paused"
                 case (_, .failed): expected = "failed"
                 default: expected = "none"
                 }
-                let got = c == nil ? "none" : c!.spinner ? "spinner" : c!.symbol == "exclamationmark.triangle" && c!.tone == .red ? "failed" : "other"
+                let got = c == nil ? "none" : c!.spinner ? "spinner" : c!.symbol == "exclamationmark.triangle" && c!.tone == .red ? "failed"
+                    : c!.symbol == "hourglass" && c!.tone == .secondary ? "paused" : "other"
                 #expect(got == expected, "\(a) / \(p): \(got)")
                 if let c { #expect(!c.tooltip.isEmpty) }
             }
@@ -76,5 +79,24 @@ struct MeetingStatusGlyphTests {
         #expect(failed?.tooltip == "Writing notes failed — retry available")
         #expect(MeetingStatusPresentation.cardGlyph(Self.status(.saved, .complete)) == nil)
         #expect(MeetingStatusPresentation.cardGlyph(Self.status(.savedWithGaps(missingSeconds: 3), .complete)) == nil)
+    }
+
+    /// T132: each suspension reason shows the header's hourglass and reason on the card (the tooltip is the VoiceOver
+    /// label); saving audio still shows the spinner.
+    @Test func pausedCardsShowTheHourglassAndReason() {
+        let reasons: [(SuspensionReason, String)] = [
+            (.memoryPressure, "Queued · paused while memory is low"), (.thermalPressure, "Queued · paused while the Mac is hot"),
+            (.captureFault, "Queued · paused to protect the recording"), (.recordingActive, "Queued · paused while recording"),
+            (.userPaused, "Paused"),
+        ]
+        for (r, tip) in reasons {
+            let s = Self.status(.saved, .waiting(r))
+            let card = MeetingStatusPresentation.cardGlyph(s)
+            #expect(card == .init(symbol: "hourglass", spinner: false, tone: .secondary, tooltip: tip), "\(r)")
+            #expect(card == MeetingStatusPresentation.glyph(s), "\(r): same as the header")
+        }
+        #expect(MeetingStatusPresentation.cardGlyph(Self.status(.saved, .waiting(nil)))?.spinner == true)
+        #expect(MeetingStatusPresentation.cardGlyph(Self.status(.saving, .waiting(.memoryPressure)))?.spinner == true)
+        #expect(MeetingStatusPresentation.cardGlyph(Self.status(.saved, .running(.transcribe, progress: 0.3)))?.spinner == true)
     }
 }
